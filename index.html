@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Maestro's Music Terms</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Tone.js for simple sound effects -->
+    <script src="https://cdn.jsdelivr.net/npm/tone@14.7.58/build/Tone.min.js"></script>
+    <style>
+        /* Custom styles for the colorful and game-like aesthetic */
+        :root {
+            --color-red: #EF4444; /* Tailwind Red 500 */
+            --color-blue: #3B82F6; /* Tailwind Blue 500 */
+            --color-yellow: #F59E0B; /* Tailwind Yellow 500 */
+            --color-green: #10B981; /* Tailwind Green 500 */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F3F4F6; /* Light gray background */
+        }
+        .card-container {
+            perspective: 1000px;
+            width: 100%;
+            height: 350px;
+        }
+        .flashcard {
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transition: transform 0.6s;
+            cursor: pointer;
+            position: relative;
+        }
+        .flashcard.flipped {
+            transform: rotateY(180deg);
+        }
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            text-align: center;
+        }
+        .card-front {
+            background-color: var(--color-blue);
+            color: white;
+        }
+        .card-back {
+            background-color: white;
+            color: #1F2937;
+            transform: rotateY(180deg);
+            border: 4px solid var(--color-green);
+        }
+        /* Custom Button Styling */
+        .btn-game {
+            transition: all 0.15s ease-in-out;
+            box-shadow: 0 4px 0 var(--color-red);
+            transform: translateY(0);
+        }
+        .btn-game:active {
+            box-shadow: 0 1px 0 var(--color-red);
+            transform: translateY(3px);
+        }
+        .btn-learn {
+            box-shadow: 0 4px 0 var(--color-blue);
+        }
+        .btn-learn:active {
+            box-shadow: 0 1px 0 var(--color-blue);
+        }
+        .icon-visual {
+            font-size: 6rem;
+            line-height: 1;
+        }
+
+        /* Responsive adjustments */
+        @media (min-width: 640px) {
+            .card-container {
+                max-width: 400px;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 sm:p-8 flex items-center justify-center">
+
+    <div id="app-container" class="w-full max-w-xl bg-white p-6 sm:p-10 rounded-3xl shadow-2xl transition-all duration-300">
+        <!-- Content will be rendered here based on app state -->
+    </div>
+
+    <script>
+        // --- 1. Data Definitions ---
+
+        const musicalTerms = [
+            { term: "Adagio", category: "Tempo", meaning: "Slow and stately (like a tortoise).", visual: "🐢" },
+            { term: "Andante", category: "Tempo", meaning: "Walking pace (a moderate speed).", visual: "🚶" },
+            { term: "Moderato", category: "Tempo", meaning: "Moderate speed (like a leisure bike ride).", visual: "🚲" },
+            { term: "Allegro", category: "Tempo", meaning: "Lively and fast (a cheerful run).", visual: "🏃" },
+            { term: "Presto", category: "Tempo", meaning: "Very fast (like a rocket!).", visual: "🚀" },
+            { term: "Accelerando (accel.)", category: "Tempo", meaning: "Gradually speeding up.", visual: "📈" },
+            { term: "Rallentando (rall.)", category: "Tempo", meaning: "Gradually slowing down (smooth braking).", visual: "🛑" },
+            { term: "Ritardando (rit/ritard)", category: "Tempo", meaning: "Gradually slowing down (similar to Rallentando).", visual: "📉" },
+            { term: "Ritenuto (riten/rit)", category: "Tempo", meaning: "Suddenly holding back the speed (hitting the brakes!).", visual: "💥" },
+            { term: "A tempo", category: "Tempo", meaning: "Return to the former speed.", visual: "🔄" },
+            { term: "Crescendo (cresc)", category: "Dynamics", meaning: "Gradually becoming louder.", visual: "🔊" },
+            { term: "Decrescendo (decresc)", category: "Dynamics", meaning: "Gradually becoming softer.", visual: "🔈" },
+            { term: "Diminuendo (dim)", category: "Dynamics", meaning: "Becoming softer (similar to Decrescendo).", visual: "💧" },
+            { term: "Forte", category: "Dynamics", meaning: "LOUD.", visual: "💪" },
+            { term: "Piano", category: "Dynamics", meaning: "Soft.", visual: "🤫" },
+            { term: "Legato", category: "Articulation", meaning: "Smooth and connected notes (like chain links).", visual: "🔗" },
+            { term: "Staccato", category: "Articulation", meaning: "Short and detached notes (little dots).", visual: "🔵" },
+        ];
+
+        // --- 2. Tone.js Sound Setup ---
+
+        let correctSynth, incorrectSynth;
+
+        try {
+            // A simple, pleasant chime for correct answers
+            correctSynth = new Tone.MembraneSynth().toDestination();
+            correctSynth.set({
+                "envelope": {
+                    "attack": 0.005,
+                    "decay": 0.2,
+                    "sustain": 0,
+                    "release": 0.05
+                },
+                "octaves": 4
+            });
+
+            // A gentle 'boing' or 'plonk' for incorrect answers
+            incorrectSynth = new Tone.MembraneSynth().toDestination();
+            incorrectSynth.set({
+                "pitchDecay": 0.05,
+                "octaves": 2,
+                "envelope": {
+                    "attack": 0.001,
+                    "decay": 0.2,
+                    "sustain": 0
+                }
+            });
+
+        } catch (e) {
+            console.error("Tone.js failed to initialize:", e);
+            // Provide fallback dummy functions if Tone.js fails
+            correctSynth = { triggerAttackRelease: () => console.log('Chime!') };
+            incorrectSynth = { triggerAttackRelease: () => console.log('Boing!') };
+        }
+
+
+        function playCorrectSound() {
+            // Tone.js requires user interaction to start the AudioContext.
+            // This is handled by the first button click in the app.
+            correctSynth.triggerAttackRelease("C5", "8n");
+        }
+
+        function playIncorrectSound() {
+            incorrectSynth.triggerAttackRelease("C2", "8n");
+        }
+
+        // --- 3. App State and Navigation ---
+
+        let appState = 'home';
+        let learnIndex = 0;
+        let currentQuizIndex = 0;
+        let score = 0;
+        let questionsAnswered = 0;
+        let quizTerms = []; // Randomized terms for the quiz
+
+        const appContainer = document.getElementById('app-container');
+
+        // Function to shuffle an array (Fisher-Yates)
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function setAppState(newState) {
+            appState = newState;
+            renderApp();
+        }
+
+        // --- 4. Content Rendering Functions ---
+
+        function renderHome() {
+            appContainer.innerHTML = `
+                <div class="text-center space-y-8">
+                    <h1 class="text-4xl font-extrabold text-gray-800 mb-4 tracking-tight">
+                        The Maestro's Music Terms
+                    </h1>
+                    <div class="text-7xl mb-6 transform hover:scale-105 transition-transform duration-300">
+                        👨‍ CONDUCTOR
+                    </div>
+                    <p class="text-lg text-gray-600 mb-8 font-medium">
+                        Welcome, young musician! Let's learn some essential Italian music words together. Pick a section to begin!
+                    </p>
+
+                    <div class="space-y-4">
+                        <button onclick="setAppState('learn')" class="btn-game btn-learn w-full py-4 text-2xl font-bold bg-blue-500 hover:bg-blue-600 text-white rounded-xl shadow-lg transition-all duration-150 transform hover:-translate-y-0.5">
+                            📚 Learn the Terms
+                        </button>
+                        <button onclick="startQuiz()" class="btn-game w-full py-4 text-2xl font-bold bg-red-500 hover:bg-red-600 text-white rounded-xl shadow-lg transition-all duration-150 transform hover:-translate-y-0.5">
+                            🎮 Test Your Skills
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 5. Learn Section (Flashcards) ---
+
+        function flipCard() {
+            const card = document.getElementById('flashcard');
+            card.classList.toggle('flipped');
+        }
+
+        function changeCard(direction) {
+            learnIndex = (learnIndex + direction + musicalTerms.length) % musicalTerms.length;
+            renderLearn();
+        }
+
+        function renderLearn() {
+            const term = musicalTerms[learnIndex];
+            appContainer.innerHTML = `
+                <div class="space-y-6">
+                    <h2 class="text-3xl font-bold text-center text-gray-800">
+                        📚 Music Glossary (${learnIndex + 1}/${musicalTerms.length})
+                    </h2>
+
+                    <div class="card-container mx-auto">
+                        <div id="flashcard" class="flashcard" onclick="flipCard()">
+                            <!-- Card Front (Term) -->
+                            <div class="card-face card-front p-6">
+                                <span class="text-5xl font-extrabold">${term.term}</span>
+                                <span class="text-lg mt-2 opacity-80">(${term.category})</span>
+                                <span class="absolute bottom-4 right-4 text-sm font-semibold opacity-90">Tap to Flip!</span>
+                            </div>
+
+                            <!-- Card Back (Meaning & Visual) -->
+                            <div class="card-face card-back p-6">
+                                <div class="icon-visual">${term.visual}</div>
+                                <p class="text-2xl font-semibold mt-4 text-gray-700">${term.meaning}</p>
+                                <span class="absolute bottom-4 left-4 text-sm font-semibold text-gray-500">Tap to Flip Back</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-between mt-6">
+                        <button onclick="changeCard(-1)" class="p-3 bg-yellow-500 text-white rounded-full transition-colors hover:bg-yellow-600 text-2xl shadow-md">
+                            &lt; Prev
+                        </button>
+                        <button onclick="changeCard(1)" class="p-3 bg-yellow-500 text-white rounded-full transition-colors hover:bg-yellow-600 text-2xl shadow-md">
+                            Next &gt;
+                        </button>
+                    </div>
+
+                    <button onclick="setAppState('home')" class="w-full mt-6 py-3 bg-gray-200 text-gray-700 font-semibold rounded-xl hover:bg-gray-300 transition-colors">
+                        Return Home
+                    </button>
+                </div>
+            `;
+        }
+
+        // --- 6. Quiz Section (Game) ---
+
+        function generateQuizQuestion() {
+            const allTerms = musicalTerms;
+            const correctTerm = quizTerms[currentQuizIndex];
+            const questionType = Math.floor(Math.random() * 3); // 0: Term to Meaning, 1: Meaning to Term, 2: Visual Match
+
+            let questionText, correctAnswer, options;
+
+            // Get 2 unique incorrect options
+            let incorrectOptions = shuffleArray(allTerms.filter(t => t.term !== correctTerm.term))
+                .slice(0, 2)
+                .map(t => ({ term: t.term, meaning: t.meaning, visual: t.visual }));
+
+            switch (questionType) {
+                case 0: // Term to Meaning
+                    questionText = `What does the word <span class="font-extrabold text-blue-600">"${correctTerm.term}"</span> mean?`;
+                    correctAnswer = correctTerm.meaning;
+                    options = shuffleArray([
+                        correctTerm.meaning,
+                        incorrectOptions[0].meaning,
+                        incorrectOptions[1].meaning
+                    ]);
+                    break;
+
+                case 1: // Meaning to Term
+                    questionText = `Which word means ' <span class="font-extrabold text-blue-600">${correctTerm.meaning}</span>' ?`;
+                    correctAnswer = correctTerm.term;
+                    options = shuffleArray([
+                        correctTerm.term,
+                        incorrectOptions[0].term,
+                        incorrectOptions[1].term
+                    ]);
+                    break;
+
+                case 2: // Visual Match
+                    questionText = `Which musical term does this visual represent: <div class="icon-visual">${correctTerm.visual}</div>`;
+                    correctAnswer = correctTerm.term;
+                    options = shuffleArray([
+                        correctTerm.term,
+                        incorrectOptions[0].term,
+                        incorrectOptions[1].term
+                    ]);
+                    break;
+            }
+
+            return { questionText, correctAnswer, options, questionType };
+        }
+
+        function startQuiz() {
+            // Reset quiz state
+            score = 0;
+            questionsAnswered = 0;
+            currentQuizIndex = 0;
+            // Get 10 random, unique terms for the quiz and shuffle them
+            quizTerms = shuffleArray([...musicalTerms]).slice(0, 10);
+            setAppState('quiz');
+        }
+
+        function checkAnswer(selectedOption, correctAnswer) {
+            const feedbackBox = document.getElementById('quiz-feedback');
+            const optionsContainer = document.getElementById('quiz-options');
+            const allOptions = optionsContainer.querySelectorAll('button');
+
+            // Disable all buttons after one is clicked
+            allOptions.forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('hover:bg-blue-200');
+            });
+
+            questionsAnswered++;
+
+            if (selectedOption === correctAnswer) {
+                score++;
+                playCorrectSound();
+                feedbackBox.innerHTML = `
+                    <div class="flex items-center justify-center text-green-600 bg-green-100 p-3 rounded-xl border-2 border-green-500">
+                        <span class="text-3xl mr-3">✅</span>
+                        <span class="text-xl font-bold">Perfect Pitch!</span>
+                    </div>
+                `;
+            } else {
+                playIncorrectSound();
+                feedbackBox.innerHTML = `
+                    <div class="flex items-center justify-center text-red-600 bg-red-100 p-3 rounded-xl border-2 border-red-500">
+                        <span class="text-3xl mr-3">❌</span>
+                        <span class="text-xl font-bold">Oops! The correct answer was: <span class="text-green-600">${correctAnswer}</span></span>
+                    </div>
+                `;
+                // Highlight the correct answer
+                allOptions.forEach(btn => {
+                    if (btn.textContent.trim() === correctAnswer) {
+                        btn.classList.remove('bg-blue-500', 'text-white');
+                        btn.classList.add('bg-green-500', 'text-white');
+                    }
+                });
+            }
+
+            // Show the next button
+            document.getElementById('next-question-btn').classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            currentQuizIndex++;
+            if (currentQuizIndex < quizTerms.length) {
+                renderQuiz();
+            } else {
+                setAppState('results');
+            }
+        }
+
+        function renderQuiz() {
+            if (currentQuizIndex >= quizTerms.length) {
+                setAppState('results');
+                return;
+            }
+
+            const { questionText, correctAnswer, options, questionType } = generateQuizQuestion();
+
+            // Check if questionType 2 (Visual Match) is used, and if so, remove the icon-visual from the main question text.
+            const displayQuestionText = questionType === 2
+                ? questionText.split('<div class="icon-visual">')[0]
+                : questionText;
+
+            const visualContent = questionType === 2
+                ? questionText.match(/<div class="icon-visual">.*?<\/div>/)[0]
+                : '';
+
+
+            appContainer.innerHTML = `
+                <div class="space-y-6">
+                    <div class="flex justify-between items-center pb-4 border-b-2 border-yellow-300">
+                        <h2 class="text-3xl font-bold text-gray-800">🎮 Test Your Skills</h2>
+                        <span class="text-2xl font-extrabold text-red-500">Score: ${score}/${questionsAnswered}</span>
+                    </div>
+
+                    <!-- Question Block -->
+                    <div class="bg-yellow-100 p-6 rounded-2xl border-4 border-yellow-500 text-center">
+                        ${visualContent}
+                        <p class="text-xl sm:text-2xl font-semibold text-gray-700 leading-relaxed">${displayQuestionText}</p>
+                    </div>
+
+                    <!-- Options -->
+                    <div id="quiz-options" class="grid grid-cols-1 gap-4 mt-6">
+                        ${options.map(option => `
+                            <button
+                                class="w-full py-4 px-3 bg-blue-500 text-white font-bold text-lg rounded-xl transition-colors hover:bg-blue-600 shadow-md"
+                                onclick="checkAnswer('${option.replace(/'/g, "\\'")}', '${correctAnswer.replace(/'/g, "\\'")}')"
+                            >
+                                ${option}
+                            </button>
+                        `).join('')}
+                    </div>
+
+                    <!-- Feedback -->
+                    <div id="quiz-feedback" class="mt-4 h-16 flex items-center justify-center">
+                        <!-- Feedback appears here -->
+                    </div>
+
+                    <!-- Next Button -->
+                    <button id="next-question-btn" onclick="nextQuestion()" class="hidden w-full py-4 bg-green-500 text-white text-xl font-bold rounded-xl hover:bg-green-600 transition-colors btn-game">
+                        Next Question (${currentQuizIndex + 1}/${quizTerms.length})
+                    </button>
+
+                    <button onclick="setAppState('home')" class="w-full mt-4 py-3 bg-gray-200 text-gray-700 font-semibold rounded-xl hover:bg-gray-300 transition-colors">
+                        Stop Quiz and Return Home
+                    </button>
+                </div>
+            `;
+        }
+
+        function renderResults() {
+            const percentage = questionsAnswered > 0 ? Math.round((score / questionsAnswered) * 100) : 0;
+            let message = '';
+
+            if (percentage >= 90) {
+                message = "🎶 Maestro Level! You know your Italian terms perfectly!";
+            } else if (percentage >= 70) {
+                message = "🎵 Great Job! You have a solid grasp of the musical language!";
+            } else {
+                message = "Keep Practicing! Head back to the 'Learn' section and try again soon!";
+            }
+
+            appContainer.innerHTML = `
+                <div class="text-center space-y-8 p-6 bg-blue-50 rounded-2xl border-4 border-blue-500">
+                    <h2 class="text-4xl font-extrabold text-green-600">Quiz Complete!</h2>
+                    <div class="text-6xl">${percentage >= 70 ? '🎉' : '🤔'}</div>
+
+                    <p class="text-2xl font-bold text-gray-800">
+                        Final Score: <span class="text-red-500">${score}</span> out of <span class="text-red-500">${questionsAnswered}</span>
+                    </p>
+
+                    <div class="text-xl text-gray-700 font-medium">
+                        ${message}
+                    </div>
+
+                    <div class="space-y-3">
+                        <button onclick="setAppState('home')" class="btn-game w-full py-4 text-xl font-bold bg-blue-500 hover:bg-blue-600 text-white rounded-xl">
+                            Return Home
+                        </button>
+                        <button onclick="startQuiz()" class="btn-game w-full py-4 text-xl font-bold bg-red-500 hover:bg-red-600 text-white rounded-xl">
+                            Try Again!
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+
+        // --- 7. Main Render Loop ---
+
+        function renderApp() {
+            switch (appState) {
+                case 'home':
+                    renderHome();
+                    break;
+                case 'learn':
+                    renderLearn();
+                    break;
+                case 'quiz':
+                    renderQuiz();
+                    break;
+                case 'results':
+                    renderResults();
+                    break;
+                default:
+                    renderHome();
+            }
+        }
+
+        // Start the application
+        window.onload = function() {
+            renderApp();
+        };
+
+    </script>
+</body>
+</html>
